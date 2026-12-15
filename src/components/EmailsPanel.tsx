@@ -17,6 +17,17 @@ export function EmailsPanel({ d, onSaved }: { d: any; onSaved?: () => void }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok?: string; err?: string }>({});
   const [openId, setOpenId] = useState<string | null>(null);
+  // 14 Dec: the whole email, fetched when opened (the list only has Outlook's short preview)
+  const [full, setFull] = useState<Record<string, { text: string; note?: string } | 'loading'>>({});
+  const toggle = (m: any) => {
+    if (openId === m.id) { setOpenId(null); return; }
+    setOpenId(m.id);
+    if (!m.body_text && m.source === 'mailbox' && !full[m.id]) {
+      setFull((x) => ({ ...x, [m.id]: 'loading' }));
+      api(`/api/emails/${m.id}/text`).then((r: any) => setFull((x) => ({ ...x, [m.id]: r })))
+        .catch((x: any) => setFull((y) => ({ ...y, [m.id]: { text: m.body_excerpt ?? '', note: x.message } })));
+    }
+  };
   const [copied, setCopied] = useState(false);
   const [thread, setThread] = useState('all');
   const load = () => api(`/api/job-files/${d.id}/emails`).then(setE).catch((x) => setMsg({ err: x.message }));
@@ -78,7 +89,7 @@ export function EmailsPanel({ d, onSaved }: { d: any; onSaved?: () => void }) {
           {m.to_addrs && ` · to ${m.to_addrs}`}{m.cc_addrs && ` · cc ${m.cc_addrs}`}
           {m.template_key && ` · ${emailTemplateName(m.template_key)}`}{m.request_no && ` · ${m.request_no}`}{m.quote_no && ` · ${m.quote_no}${m.quote_version > 1 ? ` (rev. ${m.quote_version - 1})` : ''}`}</div>
         <div className="small" style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 2 }}>
-          {m.body_excerpt && <button className="linkish" onClick={() => setOpenId(openId === m.id ? null : m.id)}>{openId === m.id ? 'Hide text' : 'Show text'}</button>}
+          {(m.body_text || m.body_excerpt) && <button className="linkish" onClick={() => toggle(m)}>{openId === m.id ? 'Hide text' : 'Show text'}</button>}
           {m.document_id && <button className="linkish" onClick={() => openDoc(m.document_id)}>Open email file</button>}
           {m.source === 'mailbox' && (m.web_link && m.created_by === me?.id
             ? <MailOpen emailId={m.id} webLink={m.web_link} />
@@ -87,7 +98,9 @@ export function EmailsPanel({ d, onSaved }: { d: any; onSaved?: () => void }) {
           {/* 7 Dec (point 9): answer it from here — same thread, the sender in To, the others in CC, files can be added */}
           {d.can.edit && ['sent', 'received'].includes(m.status) && <EmailButton kind="reply" id={m.id} label={m.direction === 'in' ? 'Reply' : 'Follow up'} className="linkish" onLogged={() => { load(); onSaved?.(); }} />}
         </div>
-        {openId === m.id && <pre className="small" style={{ whiteSpace: 'pre-wrap', background: 'var(--bg-soft, #F7F7F5)', padding: 8, borderRadius: 6, margin: '6px 0 0' }}>{m.body_excerpt}</pre>}
+        {openId === m.id && <pre className="small" style={{ whiteSpace: 'pre-wrap', background: 'var(--bg-soft, #F7F7F5)', padding: 8, borderRadius: 6, margin: '6px 0 0' }}>{(() => { const f = full[m.id];
+          if (f === 'loading') return 'Fetching the whole email from Outlook…';
+          return `${f?.text || m.body_text || m.body_excerpt || ''}${f?.note ? `\n\n(${f.note})` : ''}`; })()}</pre>}
       </div>)}
       {d.can.edit && <div style={{ marginTop: 10 }}><button className="btn small" disabled={busy} onClick={pick}>{busy ? 'Reading the email…' : 'Add a saved email (.msg / .eml)'}</button>
         <span className="muted small" style={{ marginLeft: 8 }}>In Outlook: drag the email to your desktop, then choose it here.</span></div>}

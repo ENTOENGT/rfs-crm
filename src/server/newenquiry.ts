@@ -445,11 +445,11 @@ export async function createFromEmail(actor: Actor, id: string, b: any) {
     await c.query(`update outlook_inbox set status = 'filed', job_file_id = $2, matched_by = 'new enquiry', handled_by = $3, handled_at = now()
       where id = $1 or ($4::text is not null and internet_message_id = $4 and status <> 'filed')`, [m.id, jf.id, actor.id, m.internet_message_id]);
     return { id: jf.id, enquiry_ref: jf.enquiry_ref, customer_created: created };
-  }).then(async (r) => ({ ...r, ack: await sendAck(actor, r.id).catch((err: any) => ({ sent: false, error: String(err?.message ?? err) })) }));
+  });   // 14 Dec: no email goes by itself — "Enquiry received" is sent from the enquiry's button
 }
 
 /**
- * 26 Nov — "Enquiry received": sent by itself, once, from the person's own Outlook, to the address the enquiry email came from,
+ * 14 Dec: sent ONLY when the person presses "Send 'Enquiry received'" on the enquiry (was: by itself on Save, 26 Nov). Once, from the person's own Outlook, to the address the enquiry email came from,
  * when they save a new enquiry made from that email (only then — never for other enquiries). Their signature picture is added
  * by sendMail. Kept on the enquiry's Emails tab and history. If sending fails, the enquiry says so and offers Retry.
  */

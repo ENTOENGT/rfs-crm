@@ -294,10 +294,10 @@ export function BookingPanel({ d, act, reload }: { d: any; act: (b: any, done?: 
   return (
     <div className="panel"><h2>Booking</h2>
       {d.can.book && <Availability d={d} act={act} reload={reload} />}
-      {/* 27 Nov: the customer is told by itself when the booking is confirmed */}
+      {/* 14 Dec: nothing is emailed by itself — the person sends the booking confirmation */}
       {d.booking_mail_at && <div className="msg ok small">Booking confirmation emailed to the customer {fmtDateTime(d.booking_mail_at)}.</div>}
-      {!d.booking_mail_at && d.booking_mail_error && <div className="msg warn small" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <span>The customer was not emailed about the booking: {d.booking_mail_error}</span>
+      {!d.booking_mail_at && d.booking?.status === 'confirmed' && <div className="msg small" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <span>The customer has not been emailed about the booking yet.</span>
         <EmailButton kind="job_file" id={d.id} update="shipment_update:booking_confirmed" className="btn small" label="Email customer" /></div>}
       {/* point 16: a change from the line / agent that the customer should hear about */}
       {d.customer_change?.changes?.length > 0 && <div className="msg warn small"><b>Change from the line / agent</b> ({d.customer_change.source}):

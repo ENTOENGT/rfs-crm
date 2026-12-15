@@ -2,7 +2,7 @@
 import { DIRECTIONS, MODES, JF_STATUSES } from '@/lib/jobfileRules';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Suspense, useEffect, useState } from 'react';
+import { Fragment, Suspense, useEffect, useState } from 'react';
 import { api, fmtDate, fmtDateTime } from '@/components/api';
 import { useMe } from '@/components/Shell';
 import { period, PERIODS } from '@/lib/period';
@@ -66,6 +66,11 @@ function Reports() {
   const shown = printing ?? data;
   const pages = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1;
   const numeric = (c: any) => ['money', 'pct', 'int'].includes(c.type);
+  // 14 Dec: pick a person (or agent) in these reports to see all their work underneath
+  const DRILL: Record<string, string> = { salesman_performance: 'salesman_id', coordinator_performance: 'coordinator_id', vendor_performance: 'vendor_id' };
+  const [openRow, setOpenRow] = useState<string | null>(null);
+  useEffect(() => setOpenRow(null), [key, from, to]);
+  const drill = !printing && DRILL[key];
 
   if (!can('reports.view')) return <div className="page"><div className="msg err">You don't have access to reports.</div></div>;
   return (
@@ -221,9 +226,17 @@ function Reports() {
             {c.sortable ? <button onClick={() => sortBy(c.key)}>{c.label}{f.sort === c.key ? (f.dir === 'asc' ? ' ↑' : ' ↓') : ''}</button> : c.label}
             {c.type === 'money' && <span className="muted small"> {cur}</span>}</th>)}</tr></thead>
           <tbody>
-            {shown.rows.map((r: any, i: number) => <tr key={i}>{shown.columns.map((c: any, k: number) => <td key={c.key} className={numeric(c) ? 'num' : ''}
+            {shown.rows.map((r: any, i: number) => { const can_open = !!(drill && r._id); const isOpen = can_open && openRow === r._id;
+              return <Fragment key={i}><tr className={can_open ? 'rep-pick' : ''} style={can_open ? { cursor: 'pointer' } : undefined}
+                onClick={can_open ? () => setOpenRow(isOpen ? null : r._id) : undefined} aria-expanded={can_open ? isOpen : undefined}>
+                {shown.columns.map((c: any, k: number) => <td key={c.key} className={numeric(c) ? 'num' : ''}
               style={['gross_profit', 'won_profit', 'quote_profit'].includes(c.key) && Number(r[c.key]) < 0 ? { color: 'var(--danger)' } : undefined}>
-              {(k === 0 && (shown.report.kind === 'jobs' || shown.report.kind === 'jobfile')) || (c.key === 'job_no' && shown.report.kind === 'messenger') ? <b>{r[c.key] ?? '—'}</b> : fmt(c, r[c.key])}</td>)}</tr>)}
+              {k === 0 && shown.report.key === 'enquiry_tracking' && r._id ? <Link href={`/job-files/${r._id}`}><b>{r[c.key]}</b></Link>
+                : k === 0 && can_open ? <b>{isOpen ? '▾' : '▸'} {r[c.key]}</b>
+                : (k === 0 && (shown.report.kind === 'jobs' || shown.report.kind === 'jobfile')) || (c.key === 'job_no' && shown.report.kind === 'messenger') ? <b>{r[c.key] ?? '—'}</b> : fmt(c, r[c.key])}</td>)}</tr>
+                {isOpen && <tr className="rep-detail"><td colSpan={shown.columns.length} style={{ background: 'var(--bg-soft, rgba(127,127,127,.06))', padding: '12px 16px' }}>
+                  <PersonWork kind={key} param={DRILL[key]} id={r._id} name={String(r[shown.columns[0].key] ?? '')} base={{ from, to, division: f.division, mode: f.mode, customer_id: f.customer_id }} fmt={fmt} numeric={numeric} /></td></tr>}
+              </Fragment>; })}
             {shown.rows.length === 0 && <tr><td colSpan={shown.columns.length} className="muted" style={{ padding: 24, textAlign: 'center' }}>
               {isPod ? 'No PODs outstanding. 🎉' : 'Nothing matches these filters.'}</td></tr>}
           </tbody>
@@ -244,4 +257,34 @@ function Reports() {
     </div>
   );
 }
+/** 14 Dec: everything one Salesman / Coordinator handled in the period (their enquiries), or one agent's rate requests. */
+function PersonWork({ kind, param, id, name, base, fmt, numeric }: { kind: string; param: string; id: string; name: string; base: Record<string, string | undefined>;
+  fmt: (c: any, v: any) => string; numeric: (c: any) => boolean }) {
+  const [d, setD] = useState<any>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    const qs = new URLSearchParams(Object.entries({ ...base, [param]: id, all: '1' }).filter(([, v]) => v) as [string, string][]).toString();
+    (kind === 'vendor_performance' ? api(`/api/reports/agent-requests?${qs}`) : api(`/api/reports/enquiry_tracking?${qs}`)).then(setD).catch((e) => setErr(e.message));
+  }, [id]);
+  if (err) return <div className="msg err">{err}</div>;
+  if (!d) return <p className="muted small" style={{ margin: 0 }}>Loading {name}’s work…</p>;
+  if (kind === 'vendor_performance') return <div>
+    <b>{name} — {d.rows.length} rate request{d.rows.length === 1 ? '' : 's'}</b>
+    {d.rows.length > 0 && <div className="table-wrap" style={{ marginTop: 8 }}><table className="t">
+      <thead><tr><th>Request</th><th>Enquiry</th><th>Route</th><th>Asked</th><th>Replied</th><th>Status</th><th>Carrier</th><th className="num">Rate</th></tr></thead>
+      <tbody>{d.rows.map((r: any) => <tr key={r.id}>
+        <td><Link href={`/vendor-requests/${r.id}`}><b>{r.request_no}</b></Link></td>
+        <td>{r.job_file_id && r.enquiry_ref ? <Link href={`/job-files/${r.job_file_id}`}>{r.enquiry_ref}</Link> : '—'}</td>
+        <td>{r.route || '—'}</td><td>{fmtDateTime(r.created_at)}</td><td>{r.received_at ? fmtDateTime(r.received_at) : '—'}</td>
+        <td>{String(r.status).replace(/_/g, ' ')}</td><td>{r.carrier || '—'}</td><td className="num">{r.rate ?? '—'}</td></tr>)}</tbody></table></div>}
+  </div>;
+  return <div>
+    <b>{name} — {d.total} enquir{d.total === 1 ? 'y' : 'ies'} in this period</b>
+    {d.rows.length > 0 && <div className="table-wrap" style={{ marginTop: 8 }}><table className="t">
+      <thead><tr>{d.columns.map((c: any) => <th key={c.key} className={numeric(c) ? 'num' : ''}>{c.label}</th>)}</tr></thead>
+      <tbody>{d.rows.map((r: any, i: number) => <tr key={i}>{d.columns.map((c: any, k: number) => <td key={c.key} className={numeric(c) ? 'num' : ''}>
+        {k === 0 && r._id ? <Link href={`/job-files/${r._id}`}><b>{r[c.key]}</b></Link> : fmt(c, r[c.key])}</td>)}</tr>)}</tbody></table></div>}
+  </div>;
+}
+
 export default function ReportsPage() { return <Suspense><Reports /></Suspense>; }

@@ -191,7 +191,7 @@ async function tidyWaiting(userId: string) {
 
 // ---------------------------------------------------------------- "Emails to file"
 export async function listToFile(actor: Actor, all = false) {
-  const rows = await q(`select id, from_addr, from_name, subject, received_at, body_excerpt, has_attachments, web_link, known_as, ai_kind, ai_summary, ai_checked_at
+  const rows = await q(`select id, from_addr, from_name, subject, received_at, body_excerpt, has_attachments, web_link, known_as, ai_kind, ai_summary, ai_checked_at, read_at
       from outlook_inbox where user_id = $1 and status = 'unmatched' and ($2::boolean or ai_kind is distinct from 'other')
       order by coalesce(ai_kind = 'new_enquiry', false) desc, received_at desc nulls last limit 200`, [actor.id, !!all]);
   const other = Number((await one(`select count(*) n from outlook_inbox where user_id = $1 and status = 'unmatched' and ai_kind = 'other'`, [actor.id]))!.n);
@@ -226,6 +226,14 @@ export async function fileByHand(actor: Actor, id: string, b: any) {
     }
     return { ok: true, job_file_id: f.id, filed: same.length };
   });
+}
+
+/** 15 Dec: mark a waiting email read (opened) or unread again — only your own. */
+export async function markRead(actor: Actor, id: string, read: boolean) {
+  if (!isUuid(id)) throw notFound('Email');
+  const m = await one(`update outlook_inbox set read_at = ${read ? 'coalesce(read_at, now())' : 'null'} where id = $1 and user_id = $2 returning id`, [id, actor.id]);
+  if (!m) throw notFound('Email');
+  return { ok: true };
 }
 
 /** "Not for a shipment": hide it from the list (kept as a note so it is never brought back). */

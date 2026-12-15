@@ -67,9 +67,9 @@ test('booking confirmation: what differs from the request or is missing is liste
     vessel_flight: 'MSC ANNA', cutoff_si: '2026-12-08 12:00', cutoff_gate: '2026-12-09 18:00' } }), []);
 });
 
-test('booking confirmed: the customer is told by itself (or the reason shows); then the BL draft is awaited and chased after the cut-off', async () => {
+test('booking confirmed: the customer is NOT emailed by itself (14 Dec) — "Email customer" sends it; then the BL draft is awaited and chased after the cut-off', async () => {
   const g: any = await cm.confirmBooking(cora, fileId, { booking_reference: 'MSCBK1', vessel_flight: 'MSC ANNA', voyage: '045W', etd: D(-3), eta: D(15) });
-  assert.match(g.booking_mail_error, /Outlook is not connected/, 'no Outlook here: the reason, and "Email customer" offered');
+  assert.deepEqual([g.booking_mail_at, g.booking_mail_error], [null, null], 'nothing sent and no warning: the Booking tab offers "Email customer"');
   await emailPrepared(cora, { kind: 'job_file', id: fileId, update: 'shipment_update:booking_confirmed', to: ['buy@redchief.in'], subject: 's', body: 'b' });
   assert.ok((await one('select booking_mail_at from job_files where id = $1', [fileId])).booking_mail_at, 'sent with the button: the warning goes');
   await q(`update job_files set cutoff_gate = $2 where id = $1`, [fileId, `${D(-2)} 18:00`]);

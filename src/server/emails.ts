@@ -213,11 +213,30 @@ export function toHtml(body: string, blocks: { text: string; html: string }[] = 
   const b = blocks.map((x) => ({ ...x, text: norm(x.text) })).find((x) => x.text && rest.includes(x.text));
   // 11 Dec: a block of two or more "Label: value" lines (shipment details, shipper / consignee…) goes as a neat two-column table
   const KV = /^(?:[-•]\s*)?([A-Za-z][^:\n]{0,40}):\s+(\S.*)$/;
-  const kv = (p: string) => { const ls = p.split('\n').map((l) => l.trim()).filter(Boolean); return ls.length >= 2 && ls.every((l) => KV.test(l) && !/https?:\/\//.test(l)) ? ls : null; };
-  const kvTable = (ls: string[]) => `<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 12px;font-family:Arial,sans-serif;font-size:13px;width:100%;max-width:480px">`
+  // 15 Dec: a line with no label carries on the value above it (a long Remarks), so the whole block stays one table
+  const kv = (p: string) => {
+    const ls: string[] = [];
+    for (const l of p.split('\n').map((x) => x.trim()).filter(Boolean)) {
+      if (/https?:\/\//.test(l)) return null;
+      if (KV.test(l)) ls.push(l); else if (ls.length) ls[ls.length - 1] += ` ${l}`; else return null;
+    }
+    return ls.length >= 2 || (ls.length === 1 && p.includes('\n')) ? ls : null;
+  };
+  const kvTable = (ls: string[]) => `<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 12px;font-family:Arial,sans-serif;font-size:13px;width:100%;max-width:640px">`
     + ls.map((l, i) => { const [, k, v] = l.match(KV)!; return `<tr style="background:${i % 2 ? '#f6f8fb' : '#ffffff'}"><td style="padding:5px 12px 5px 8px;color:#4b5563;white-space:nowrap;vertical-align:top;border-bottom:1px solid #edf2f7">${esc(k)}</td><td style="padding:5px 8px;color:#111827;font-weight:600;vertical-align:top;border-bottom:1px solid #edf2f7">${esc(v)}</td></tr>`; }).join('') + `</table>`;
-  const para = (t: string) => t.split(/\n{2,}/).map((p) => { const t2 = p.trim(); if (!t2) return ''; const k = kv(t2);
-    return k ? kvTable(k) : `<p style="margin:0 0 12px">${esc(t2).replace(/\n/g, '<br>')}</p>`; }).join('');
+  // 15 Dec: detail blocks next to each other (request, then shipment) go as ONE table
+  const para = (t: string) => {
+    const out: string[] = []; let rows: string[] = [];
+    const flush = () => { if (rows.length) out.push(kvTable(rows)); rows = []; };
+    for (const p of t.split(/\n{2,}/)) {
+      const t2 = p.trim(); if (!t2) continue;
+      const k = kv(t2);
+      if (k) { rows.push(...k); continue; }
+      flush(); out.push(`<p style="margin:0 0 12px">${esc(t2).replace(/\n/g, '<br>')}</p>`);
+    }
+    flush();
+    return out.join('');
+  };
   if (b) {
     const i = rest.indexOf(b.text);
     // the table has its own heading row and total: a "Charges:" line just above and a "Total …" line just below go
@@ -1010,6 +1029,18 @@ export async function listEmails(actor: Actor, fileId: string) {
   const att = rows.length ? await q(`select id, email_id, file_name, size_bytes from jf_documents where email_id = any($1) and deleted_at is null order by file_name`, [rows.map((r) => r.id)]) : [];
   const f = await shipment(fileId);
   return { thread_subject: threadSubject(f), rows: rows.map((r) => ({ ...r, attachments: att.filter((a) => a.email_id === r.id) })) };
+}
+
+/** 14 Dec: the whole text of one email for "Show text" — the list only holds Outlook's 255-character preview. An agent's email is cost: only for people who see buying prices. */
+export async function emailFullText(actor: Actor, emailId: string) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(emailId)) throw notFound('Email');
+  const e = await one('select * from email_messages where id = $1', [emailId]);
+  if (!e) throw notFound('Email');
+  await loadFile(actor, e.job_file_id);
+  if (!canSeeEmails(actor)) throw forbidden();
+  if ((e.vendor_request_id || e.party_vendor_id) && !actor.isSuperAdmin && !actor.fin.buyingView) throw forbidden('Agent emails show buying prices');
+  try { return { text: await (await import('./agent')).emailText(e) }; }
+  catch (x: any) { return { text: String(e.body_excerpt ?? ''), note: x?.message ?? 'The full email could not be fetched from Outlook' }; }
 }
 
 type Parsed = { from_addr: string | null; from_name: string | null; to: string[]; cc: string[]; subject: string | null; sent_at: Date | null;

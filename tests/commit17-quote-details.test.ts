@@ -92,3 +92,25 @@ test('9 Dec: a screenshot pasted into the email is read like an attached picture
   assert.deepEqual(att.names, ['Offer.pdf', 'image002.png']);
   assert.deepEqual(att.blocks.map((b: any) => b.type), ['document', 'image']);
 });
+
+test('14 Dec: performance reports carry who each row is, so the page can open their work; the agent row opens its rate requests', async () => {
+  const admin = (await loadActor((await one("select id from users where email='admin@company.local'")).id))!;
+  const { runReport } = await import('../src/server/reports');
+  const from = '2000-01-01', to = '2100-01-01';
+  const sp: any = await runReport(admin, 'salesman_performance', { from, to });
+  const row = sp.rows.find((r: any) => r._id);
+  assert.ok(row, 'a Salesman row has an id');
+  const et: any = await runReport(admin, 'enquiry_tracking', { from, to, salesman_id: row._id, all: '1' }, { all: true });
+  assert.equal(et.total, row.enquiries, 'his enquiries match the count in his row');
+  assert.ok(et.rows.every((r: any) => r._id && r.salesman_name === row.name));
+  assert.equal(sp.totals._id, undefined, 'the total row is not a person');
+  const vr = await import('../src/server/vendorreqs');
+  const agent = (await createMaster(admin, 'vendors', { name: 'Report Agent', vendor_type: 'freight_agent', email: 'rates@report-agent.test' })).id;
+  await vr.createVendorRequest(admin, { vendor_id: agent, service: 'rate', job_file_id: (await one('select id from job_files where deleted_at is null limit 1')).id, description: 'test' });
+  const vp: any = await runReport(admin, 'vendor_performance', { from, to });
+  const ag = vp.rows.find((r: any) => r._id === agent);
+  assert.equal(ag?.requests, 1);
+  const d: any = await vr.agentRequests(admin, { vendor_id: agent, from, to });
+  assert.equal(d.rows.length, 1);
+  assert.match(d.rows[0].request_no, /^VR-/);
+});

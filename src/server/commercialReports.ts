@@ -101,7 +101,7 @@ function finish(def: any, cols: any[], colsOut: any[], rows: any[], p: Record<st
   const size = opts.all || def.kind !== 'commercial_rows' ? Math.max(rows.length, 1) : 50;
   const page = Math.max(1, Number(p.page) || 1);
   const keys = new Set(cols.map((c: any) => c.key));
-  const strip = (r: any) => Object.fromEntries(Object.entries(r).filter(([k]) => keys.has(k)));
+  const strip = (r: any) => Object.fromEntries(Object.entries(r).filter(([k]) => keys.has(k) || k === '_id'));
   return { report: { key: def.key, title: def.title, kind: def.kind }, columns: colsOut,
     rows: rows.slice((page - 1) * size, page * size).map(strip), totals: totals ? strip(totals) : null, total: rows.length, page, page_size: size,
     filters: Object.fromEntries(Object.entries(p).filter(([k, v]) => v && !['page', 'sort', 'dir', 'format', 'all'].includes(k))) };
@@ -113,7 +113,7 @@ export async function commercialReport(actor: Actor, def: any, cols: any[], cols
   if (def.key === 'enquiry_tracking') {
     const now = Date.now();
     const rows = all.map((r) => ({
-      enquiry_ref: r.enquiry_ref, created_at: r.created_at, division_name: divisionName(r.division), type: shipmentType(r.direction, r.mode),
+      _id: r.id, enquiry_ref: r.enquiry_ref, created_at: r.created_at, division_name: divisionName(r.division), type: shipmentType(r.direction, r.mode),
       customer_name: r.customer_name, salesman_name: r.salesman_name, coordinator_name: r.coordinator_name, route: r.route,
       stage_name: stageName(r.stage), days_open: OPEN.includes(r.stage) ? Math.floor((now - new Date(r.created_at).getTime()) / 86400000) : null,
       days_to_quote: daysToQuote(r) === null ? null : Math.round(daysToQuote(r)! * 10) / 10, rate_requests: r.rate_requests,
@@ -146,13 +146,13 @@ export async function commercialReport(actor: Actor, def: any, cols: any[], cols
   // Salesman / Coordinator performance: one row per person
   const who = def.key === 'salesman_performance' ? 'salesman' : 'coordinator';
   const groups = new Map<string, any[]>();
-  for (const r of all) { const k = r[`${who}_name`]; if (!groups.has(k)) groups.set(k, []); groups.get(k)!.push(r); }
-  const line = (name: string, rs: any[]) => {
+  for (const r of all) { const k = r[`${who}_id`] ?? ''; if (!groups.has(k)) groups.set(k, []); groups.get(k)!.push(r); }
+  const line = (name: string, rs: any[], _id?: string) => {
     const w = rs.filter(won), l = rs.filter((r) => r.stage === 'lost'), qd = rs.filter(quoted);
     const dq = rs.map(daysToQuote).filter((x): x is number => x !== null);
     const ad = rs.map((r) => (r.agent_days === null ? null : Number(r.agent_days))).filter((x): x is number => x !== null);
     const v = volume(w), nc = rs.filter((r) => r.stage === 'lost' || r.stage === 'cancelled');
-    return { name, enquiries: rs.length, confirmed_pct: pct(w.length, rs.length), not_confirmed: nc.length, lost_reasons: reasons(rs),
+    return { _id, name, enquiries: rs.length, confirmed_pct: pct(w.length, rs.length), not_confirmed: nc.length, lost_reasons: reasons(rs),
       won_cbm: v.cbm, won_tonnes: v.tonnes, won_containers: v.containers, won_teu: v.teu, rate_requests: rs.reduce((s, r) => s + r.rate_requests, 0), rates_received: rs.reduce((s, r) => s + r.rates_received, 0),
       agent_days: avg(ad), quoted: qd.length, days_to_quote: avg(dq),
       waiting_customer: rs.filter((r) => r.stage === 'sent_to_customer').length,
@@ -164,7 +164,7 @@ export async function commercialReport(actor: Actor, def: any, cols: any[], cols
       won_sales: money(w.reduce((s, r) => s + (r.sell_c ?? 0), 0)), won_profit: money(w.reduce((s, r) => s + ((r.sell_c ?? 0) - (r.cost_c ?? 0)), 0)),
       margin_pct: (() => { const s = w.reduce((a, r) => a + (r.sell_c ?? 0), 0); return s ? Math.round(((s - w.reduce((a, r) => a + (r.cost_c ?? 0), 0)) / s) * 1000) / 10 : null; })() };
   };
-  let rows = [...groups.entries()].map(([n, rs]) => line(n, rs));
+  let rows = [...groups.entries()].map(([id, rs]) => line(rs[0][`${who}_name`], rs, id || undefined));
   if (!p.sort) rows = rows.sort((a, b) => b.enquiries - a.enquiries);
   return finish(def, cols, colsOut, rows, p, opts, line('Total', all));
 }

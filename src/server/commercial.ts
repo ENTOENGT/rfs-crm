@@ -451,7 +451,7 @@ export async function confirmBooking(actor: Actor, fileId: string, b: any) {
     // point 2 (1 Dec): loading, BL and sailing come first — the pre-alert is followed up only once the sailing is confirmed (sailedNow)
     await setStage(c, actor, fileId, 'booking_confirmed');
   });
-  await bookingMail(actor, fileId);
+  // 14 Dec: the customer is not emailed by itself — the Booking tab offers "Email customer"
   const { getJobFile } = await import('./jobfiles');
   return getJobFile(actor, fileId);
 }

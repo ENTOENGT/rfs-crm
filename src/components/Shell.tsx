@@ -221,12 +221,15 @@ function OutlookIcon() {
     };
     load().then((x) => { if (x?.last_sync_at) last = new Date(x.last_sync_at).getTime(); check(); }).catch(() => {});
     const t = setInterval(check, 60_000);
+    const changed = () => { load().catch(() => {}); };
     document.addEventListener('visibilitychange', check);
-    return () => { clearInterval(t); document.removeEventListener('visibilitychange', check); };
+    window.addEventListener('outlook-changed', changed);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', check); window.removeEventListener('outlook-changed', changed); };
   }, []);
   if (!s?.configured || !s?.pilot) return null;
-  const n = s.waiting ?? 0, label = !s.connected ? 'My Outlook — not connected' : s.last_error ? 'My Outlook — needs attention'
-    : `My Outlook${n ? `, ${n} email${n === 1 ? '' : 's'} to file${s.new_enquiries ? ` (${s.new_enquiries} new enquir${s.new_enquiries === 1 ? 'y' : 'ies'})` : ''}` : ''}`;
+  // 15 Dec: the number counts the unread emails waiting; opening one lowers it
+  const n = s.unread ?? s.waiting ?? 0, label = !s.connected ? 'My Outlook — not connected' : s.last_error ? 'My Outlook — needs attention'
+    : `My Outlook${n ? `, ${n} unread email${n === 1 ? '' : 's'} to file` : s.waiting ? `, ${s.waiting} email${s.waiting === 1 ? '' : 's'} to file` : ''}${s.new_enquiries ? ` (${s.new_enquiries} new enquir${s.new_enquiries === 1 ? 'y' : 'ies'})` : ''}`;
   return <Link className="icon-btn chat-btn bell ol-btn" href="/outlook" aria-label={label} title={label}>
     <Icon name="mail" />{(n > 0 || !s.connected || s.last_error) && <span className="dot">{!s.connected || s.last_error ? '!' : n > 99 ? '99+' : n}</span>}</Link>;
 }

@@ -433,12 +433,27 @@ export async function vendorRequestAction(actor: Actor, id: string, b: any, clie
 }
 
 /** Vendor performance: requests, completed, on time (completed by the needed-by date), disputes, average days to complete. */
+/** 14 Dec: one agent's rate requests in the period — opened from a row of the Agent performance report. */
+export async function agentRequests(actor: Actor, p: Record<string, string>) {
+  if (!actor.has('reports.view') || !canSeeVendorRequests(actor)) throw forbidden();
+  if (!/^[0-9a-f-]{36}$/i.test(p.vendor_id ?? '')) throw bad('Choose an agent');
+  const params: unknown[] = [p.vendor_id];
+  let w = 'r.vendor_id = $1';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(p.from ?? '') && /^\d{4}-\d{2}-\d{2}$/.test(p.to ?? '')) { params.push(p.from, p.to); w += ` and (r.created_at at time zone 'Asia/Dubai')::date between $2 and $3`; }
+  const cost = actor.isSuperAdmin || actor.fin.buyingView;
+  const rows = await q(`select r.id, r.request_no, r.status, r.created_at, r.received_at, r.completed_at, r.needed_by, r.job_file_id,
+      f.enquiry_ref, concat_ws(' → ', coalesce(f.port_of_loading, f.origin), coalesce(f.port_of_discharge, f.destination)) route,
+      r.quoted_cost, r.currency quoted_currency, r.carrier
+    from vendor_requests r left join job_files f on f.id = r.job_file_id where ${w} order by r.created_at desc limit 500`, params);
+  return { rows: rows.map(({ quoted_cost, quoted_currency, ...r }) => ({ ...r, rate: cost && quoted_cost != null ? `${quoted_currency ?? ''} ${Number(quoted_cost).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`.trim() : null })) };
+}
+
 export async function vendorReport(actor: Actor, def: any, cols: any[], colsOut: any[], p: Record<string, string>, opts: { all?: boolean }) {
   if (!canSeeVendorRequests(actor)) throw forbidden();
   const params: unknown[] = [];
   let w = 'where true';
   if (p.from && p.to) { params.push(p.from, p.to); w += ` and (r.created_at at time zone 'Asia/Dubai')::date between $1 and $2`; }
-  const rows = await q(`select v.name vendor_name, v.vendor_type, count(r.id)::int requests,
+  const rows = await q(`select v.id vendor_id, v.name vendor_name, v.vendor_type, count(r.id)::int requests,
       count(*) filter (where r.status = 'completed')::int completed,
       count(*) filter (where r.status = 'completed' and r.needed_by is not null and (r.completed_at at time zone 'Asia/Dubai')::date <= r.needed_by)::int on_time,
       count(*) filter (where r.status = 'completed' and r.needed_by is not null and (r.completed_at at time zone 'Asia/Dubai')::date > r.needed_by)::int late,
@@ -448,7 +463,7 @@ export async function vendorReport(actor: Actor, def: any, cols: any[], colsOut:
     from vendors v join vendor_requests r on r.vendor_id = v.id ${w} group by v.id, v.name, v.vendor_type order by requests desc, v.name`, params);
   const TYPES: Record<string, string> = { shipping_line: 'Shipping line', airline: 'Airline', freight_agent: 'Freight agent', overseas_agent: 'Overseas agent', customs_broker: 'Customs broker',
     transporter: 'Transporter', warehouse: 'Warehouse', courier: 'Courier', other: 'Other' };
-  const shaped = rows.map((r) => Object.fromEntries(cols.map((col: any) => [col.key, col.key === 'vendor_type' ? TYPES[r.vendor_type]
-    : col.key === 'on_time_pct' ? (r.on_time + r.late ? ((r.on_time / (r.on_time + r.late)) * 100).toFixed(2) : null) : r[col.key]])));
+  const shaped = rows.map((r) => ({ _id: r.vendor_id, ...Object.fromEntries(cols.map((col: any) => [col.key, col.key === 'vendor_type' ? TYPES[r.vendor_type]
+    : col.key === 'on_time_pct' ? (r.on_time + r.late ? ((r.on_time / (r.on_time + r.late)) * 100).toFixed(2) : null) : r[col.key]])) }));
   return { report: { key: def.key, title: def.title, kind: def.kind }, columns: colsOut, rows: shaped, totals: null, total: rows.length, page: 1, page_size: rows.length, filters: p };
 }

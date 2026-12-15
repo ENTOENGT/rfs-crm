@@ -109,12 +109,14 @@ test('new enquiry from the email: the signature address is refused, contacts go 
 });
 
 let fileId = '';
-test('saving it: the acknowledgement goes to the customer with the enquiry owners in CC (not the sender, each once)', async () => {
+test('saving it sends nothing; "Send Enquiry received" goes to the customer with the enquiry owners in CC (not the sender, each once)', async () => {
   const { new_customer, customer_name, summary, mode_unknown, attachments_read, attachments_notes, hs_codes, v, ai_notes, ...enquiry } =
     (await one('select ai_draft from outlook_inbox where id = $1', [rowId])).ai_draft;
   const r: any = await createFromEmail(cora, rowId, { enquiry: { ...enquiry, customer_id: cust, salesman_id: sam.id, delivery_address: enquiry.delivery_address,
     cargo_lines: [{ package_type: 'Pallets', pieces: 3, length: 120, width: 100, height: 140, dim_unit: 'cm', weight_kg: 900 }] }, new_customer: null });
   fileId = r.id;
+  assert.ok(!sends.some((m) => /Enquiry Received/.test(m.subject)), '14 Dec: nothing is emailed by itself on Save');
+  await (await import('../src/server/newenquiry')).sendAck(cora, fileId);
   const ack = sends.find((m) => /Enquiry Received/.test(m.subject));
   assert.ok(ack, 'acknowledgement sent');
   assert.deepEqual(ack.toRecipients.map((x: any) => x.emailAddress.address), ['ahmed@gulfperfumes.ae']);

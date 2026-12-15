@@ -166,7 +166,7 @@ export function sameCompany(a: string | null | undefined, b: string | null | und
 }
 
 /** Raised when the reading changes: suggestions read the old way (not yet saved) are read again. */
-const QUOTE_V = 7;                                                  // 7: rate tables by container size; a rate only in the options is still a rate (12 Dec)
+const QUOTE_V = 8;                                                  // 8: charges only 'if needed' are no lines; the agent's own profit share leaves their total out (14 Dec)
 const NOT_SAID = /^\s*(not\s+(stated|mentioned|given|specified|provided|included)|n\/?a|none|nil|-+)\b/i;
 /** "Not stated in reply" and the like are no answer; "Direct (no transhipment stated)" → "Direct". */
 export const blank = (v: string | null) => { if (!v || NOT_SAID.test(v)) return null; const s = v.replace(/\s*\([^)]*\b(not|no)\b[^)]*\bstated\)/i, '').trim(); return s || null; };
@@ -253,7 +253,8 @@ ${body || '(no text)'}`
 Pick out the price they offer for this shipment. Use only what the email and attachments say — pictures too (a screenshot of a rate sheet is read like the sheet); never guess a price or fill from general knowledge.
 Our own request text is often quoted below their reply: prices only count when the AGENT wrote them. Dates as YYYY-MM-DD (today is ${today()}; with no year, use the next such date).
 Copy numbers EXACTLY as the agent wrote them. Never calculate: no multiplying, no adding. A total is only a total / all-in figure the agent wrote; when they wrote none, leave total out — the system adds up the charge lines. A charge line's amount is the RATE PER UNIT as written (e.g. GBP 2.90 per kg), never the line total; quantity is the number of units (the chargeable weight given above for per-kg, the CBM for per-CBM, the container count for per-container). A charge written only as one amount is basis "per shipment", quantity 1.
-Charges the agent asks US to add for THEM ("please add profit for our office 0.10 EUR/KG min 50 EUR", handling fee for our office) are a cost to us: a charge line in every option (section "other"), with its minimum.
+Charges the agent asks US to add for THEM ("please add profit for our office 0.10 EUR/KG min 50 EUR", "NET/NET rates, please consider minimum profit share 25 EUR/shipment", handling fee for our office) are a cost to us: a charge line in every option (section "other"), with its minimum. Their own totals do NOT include it — so when you add such a line, leave that option's total (and the main total) out: the system adds the lines.
+Charges that apply only SOMETIMES — "if needed", "if applicable", "if any", "upon request", "if actual weight differs", "for packages over 1000 kg", storage, duties, insurance "not included" — are NOT charge lines: put them in exclusions, in the agent's words with their price.
 When the agent gives charges common to all (e.g. FOB / origin charges) and then extra charges per airline or per line ("AF/KLM: 0.27 EUR/KG fuel + 72 EUR non-eAWB", "LH: …", "QR: …", "Iberia: …"): that is ONE OPTION PER AIRLINE — label "Air France-KLM", "Lufthansa"…, carrier that airline, charge lines = the common charges + that airline's own extras + any charge asked for the agent's office. Never put such per-airline charges under "not included".
 If they give several options (two carriers, direct and via, two loading ports…): the main fields are the FIRST option they list, and options lists every option (the first one too), each with its own charge lines (and its total only when they wrote one).
 "All in 4500, breakup: 500 + 75 + 3925" → total 4500 and three charge lines (the all-in line is NOT a charge line).

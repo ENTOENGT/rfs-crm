@@ -186,8 +186,9 @@ export default function JobFile({ params }: { params: { id: string } }) {
       {deleting && <DeleteDialog kind="enquiry" id={d.id} onClose={() => setDeleting(false)} onDone={() => { window.location.href = '/commercials'; }} />}
       {err && <div className="msg err">{err}</div>}
       {ok && <div className="msg ok" role="status">{ok}</div>}
-      {d.ack_error && !d.ack_sent_at && d.status === 'enquiry' && <div className="msg warn">The automatic "Enquiry received" email was not sent: {d.ack_error}{' '}
-        <button className="btn small" onClick={retryAck}>Retry</button></div>}
+      {!d.ack_sent_at && d.status === 'enquiry' && d.from_email && <div className="msg small" style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <span>{d.ack_error ? `"Enquiry received" was not sent: ${d.ack_error}` : 'The customer has not been told the enquiry was received.'}</span>
+        <button className="btn small" onClick={retryAck}>Send "Enquiry received"</button></div>}
       {d.status === 'cancelled' && <div className="msg warn">Cancelled: {d.cancel_reason}</div>}
       {d.service_instructions && <div className="msg">Customer's standing instructions: {d.service_instructions}</div>}
 

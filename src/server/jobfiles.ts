@@ -486,7 +486,8 @@ export async function getJobFile(actor: Actor, id: string) {
        (select x.full_name from users x where x.id = f.cs_handler_id) cs_handler_name,
        (select x.full_name from users x where x.id = f.ops_handler_id) ops_handler_name, (select x.full_name from users x where x.id = f.docs_handler_id) docs_handler_name,
        dep.code department_code, (select v.name from vendors v where v.id = f.origin_agent_id) origin_agent_name,
-       (select v.name from vendors v where v.id = f.destination_agent_id) destination_agent_name
+       (select v.name from vendors v where v.id = f.destination_agent_id) destination_agent_name,
+       exists (select 1 from email_messages m where m.job_file_id = f.id and m.direction = 'in' and m.from_addr is not null) from_email
        from job_files f join customers c on c.id = f.customer_id left join departments dep on dep.id = f.department_id
        join users u on u.id = f.created_by left join users cb on cb.id = f.closed_by left join users sm on sm.id = f.salesman_id
        left join users co on co.id = f.coordinator_id left join users cf on cf.id = f.confirmed_by left join users ho on ho.id = f.handed_over_by where f.id = $1`, [id]),

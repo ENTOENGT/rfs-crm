@@ -128,7 +128,7 @@ test('21 Nov: "all in 4500" with its breakup → 4500, the three parts as lines;
     exclusions: 'Not stated in reply', summary: 'USD 4,500 all in', charges: [L('Ocean freight (all-in breakup)', 4500), L('Transportation', 500), L('Customs', 75), L('Ocean freight', 3925)] };
   const m = await file(mail({ from_addr: 'quotes@nhavalog.in', subject: `RE: ${reqB.request_no}` }));
   const s: any = (await readQuote(admin, m.id)).suggestion;
-  assert.deepEqual([s.answers.quoted_cost, s.answers.charges.length, s.answers.vendor_reference, s.answers.exclusions, s.answers.v], [4500, 3, null, null, 7]);
+  assert.deepEqual([s.answers.quoted_cost, s.answers.charges.length, s.answers.vendor_reference, s.answers.exclusions, s.answers.v], [4500, 3, null, null, 8]);
 });
 
 test('a suggestion read the old way (not saved yet) is read again', async () => {
@@ -173,4 +173,36 @@ test('12 Dec: prices the AI saw but could not read are not called "no price"', a
   const s: any = (await readQuote(admin, e.id)).suggestion;
   assert.equal(s.status, 'nothing');
   assert.match(s.unclear[0].note, /Prices are in this email but could not be read/);
+});
+
+test('14 Dec: air quotation with two airlines, the agent\'s profit share and "if needed" charges — totals are the lines, no mismatch', async () => {
+  const cust = (await one(`select customer_id from job_files where id = $1`, [fileId])).customer_id;
+  const air = (await createJobFile(sam, { customer_id: cust, division: 'imports', mode: 'air', status: 'enquiry', incoterm: 'CPT', origin: 'Santa Coloma de Farners', port_of_loading: 'Barcelona', port_of_discharge: 'Dubai', cargo_lines: [{ package_type: 'Cartons', pieces: 5, length: 120, width: 80, height: 70, dim_unit: 'cm', weight_kg: 400 }] })).id;
+  const agentE = (await createMaster(admin, 'vendors', { name: 'Overseas Air', vendor_type: 'freight_agent', email: 'overseas-air@transped.com' })).id;
+  const reqE = await vr.createVendorRequest(admin, { vendor_id: agentE, service: 'rate', job_file_id: air, description: '5 cartons 400 kg BCN → DXB' });
+  const body = `AIR QUOTATION Quotation reference: Q-AIR-20261212-A9B7607341
+Option 1 · Etihad Airways (EY)  Air freight EUR 2.6/kg  Total EUR 1935.39
+Origin charges: EUR 479.39  Air freight: EUR 2.6/kg × 560 kg = EUR 1456.00  Total: EUR 1935.39
+Option 2 · Emirates (EK)  Air freight EUR 3.15/kg  Total EUR 2243.39
+Origin charges: EUR 479.39  Air freight: EUR 3.15/kg × 560 kg = EUR 1764.00  Total: EUR 2243.39
+NET/NET RATES. Please, consider MINIMUM Profit Share 25 EUR/SHIPMENT. EUR-1, if needed = 50 EUR/AWB.`;
+  const m = mail({ from_addr: 'overseas-air@transped.com', from_name: 'Overseas Air', subject: `[ENQ] Shipment Enquiry – Dubai – Our ref. ${reqE.request_no}`, body_excerpt: body.slice(0, 255) });
+  await tx((c) => fileOnShipment(c, admin, air, m, 'tag'));
+  const e = await one('select * from email_messages where message_id = $1', [m.internet_message_id]);
+  await q('update email_messages set body_text = $2 where id = $1', [e.id, body]);
+  const lines = (rate: number) => [
+    { section: 'origin', description: 'Origin charges', basis: 'per shipment', quantity: 1, amount: 479.39, currency: 'EUR' },
+    { section: 'freight', description: 'Air freight', basis: 'per kg', quantity: 560, amount: rate, currency: 'EUR' },
+    { section: 'other', description: 'Agent profit share (minimum)', basis: 'per shipment', quantity: 1, amount: 25, currency: 'EUR' }];
+  answer = { has_rate: true, currency: 'EUR', summary: 'EY and EK BCN to DXB', exclusions: 'EUR-1 if needed 50 EUR/AWB', options: [
+    { label: 'Etihad Airways (EY)', carrier: 'Etihad Airways', routing: 'BCN-AUH-DXB', charges: lines(2.6) },
+    { label: 'Emirates (EK)', carrier: 'Emirates', routing: 'BCN-DXB direct', charges: lines(3.15) }] };
+  const s: any = (await readQuote(admin, e.id)).suggestion;
+  assert.equal(s.status, 'open');
+  assert.deepEqual(s.answers.options.map((o: any) => [o.carrier, o.quoted_cost, o.currency]), [['Etihad Airways', 1960.39, 'EUR'], ['Emirates', 2268.39, 'EUR']]);
+  assert.equal(s.answers.quoted_cost, 1960.39);
+  assert.ok(!s.unclear.some((u: any) => /match|add up/i.test(u.note ?? '')), JSON.stringify(s.unclear));
+  // "Show text" gives the whole email, not Outlook's 255-character preview
+  const { emailFullText } = await import('../src/server/emails');
+  assert.equal((await emailFullText(admin, e.id)).text, body);
 });

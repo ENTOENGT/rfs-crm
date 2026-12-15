@@ -72,6 +72,11 @@ function Inbox() {
   };
   // check on opening, then show what the every-minute check finds
   useEffect(() => { load(); check(true); const t = setInterval(() => load(), 60_000); return () => clearInterval(t); }, []);
+  // 15 Dec: opened emails turn read; the Outlook button's number follows at once
+  const mark = async (id: string, read: boolean) => {
+    setD((x: any) => x && ({ ...x, rows: x.rows.map((r: any) => r.id === id ? { ...r, read_at: read ? (r.read_at ?? new Date().toISOString()) : null } : r) }));
+    try { await api(`/api/outlook/inbox/${id}`, { body: { action: read ? 'read' : 'unread' } }); window.dispatchEvent(new Event('outlook-changed')); } catch (e: any) { setNote({ t: 'err', m: e.message }); }
+  };
   const act = async (id: string, b: any, ok: string) => {
     try { await api(`/api/outlook/inbox/${id}`, { body: b }); setNote({ t: 'ok', m: ok }); load(); } catch (e: any) { setNote({ t: 'err', m: e.message }); }
   };
@@ -90,14 +95,15 @@ function Inbox() {
       {!d ? <p className="muted">Loading…</p> : d.rows.length === 0 ? <div className="empty small">Nothing waiting. Every email from your customers and agents is on its shipment.</div>
         : <div className="table-wrap"><table className="t">
           <thead><tr><th>Received</th><th>From</th><th style={{ width: '45%' }}>Subject</th><th>File on shipment</th></tr></thead>
-          <tbody>{d.rows.map((m: any) => <tr key={m.id} className={m.ai_kind === 'new_enquiry' ? 'row-new-enq' : undefined}>
+          <tbody>{d.rows.map((m: any) => <tr key={m.id} className={[m.ai_kind === 'new_enquiry' ? 'row-new-enq' : '', m.read_at ? 'ol-read' : 'ol-unread'].join(' ')}>
             <td className="small" style={{ whiteSpace: 'nowrap' }}>{fmtDateTime(m.received_at)}</td>
             <td style={{ minWidth: 170 }}><b>{m.from_name || m.from_addr}</b><div className="muted small">{m.from_addr}</div>{m.known_as && <div className="small">{m.known_as}</div>}</td>
             <td>{m.ai_kind === 'new_enquiry' && <div style={{ marginBottom: 4 }}><span className="ai-tag">AI</span> <b className="small">New enquiry?</b>
                 {m.ai_summary && <span className="small"> {m.ai_summary}</span>}</div>}
               {m.subject || <span className="muted">(no subject)</span>}{m.has_attachments && <span className="muted small"> · 📎</span>}
               {m.body_excerpt && <div className="muted small">{String(m.body_excerpt).slice(0, 200)}</div>}
-              <div><MailOpen inboxId={m.id} webLink={m.web_link} /></div></td>
+              <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}><MailOpen inboxId={m.id} webLink={m.web_link} onOpen={() => !m.read_at && mark(m.id, true)} />
+                <button className="linkish small" onClick={() => mark(m.id, !m.read_at)}>{m.read_at ? 'Mark as unread' : 'Mark as read'}</button></div></td>
             <td style={{ minWidth: 250 }}>
               {m.ai_kind === 'new_enquiry' && <Link className="btn small primary" style={{ marginBottom: 8, display: 'inline-block' }} href={`/job-files/new?from_email=${m.id}`}>Create enquiry</Link>}
               <div style={{ display: 'flex', gap: 6 }}>

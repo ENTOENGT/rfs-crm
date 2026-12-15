@@ -152,9 +152,11 @@ test('someone else cannot use another person\'s inbox email', async () => {
 });
 
 
-test('26 Nov: saving an enquiry made from an email sends "Enquiry received" once, from the person\'s Outlook, with their signature', async () => {
+test('14 Dec: saving sends nothing; the "Enquiry received" button sends it once, from the person\'s Outlook, with their signature', async () => {
   const f: any = await one(`select id, enquiry_ref, ack_sent_at from job_files where enquiry_ref is not null and id in (select job_file_id from email_messages where message_id = '<e1@mail>')`);
-  assert.ok(f.ack_sent_at, 'sent when saved');
+  assert.equal(f.ack_sent_at, null, 'not sent by itself when saved');
+  assert.ok(!sends.some((m) => m.subject === `Enquiry Received – ${f.enquiry_ref}`));
+  assert.equal((await (await import('../src/server/newenquiry')).sendAck(sam, f.id) as any).sent, true);
   const ack = sends.find((m) => m.subject === `Enquiry Received – ${f.enquiry_ref}`);
   assert.ok(ack, JSON.stringify(sends.map((m) => m.subject)));
   assert.deepEqual(ack.toRecipients.map((r: any) => r.emailAddress.address), ['buyer@newco-trading.com']);

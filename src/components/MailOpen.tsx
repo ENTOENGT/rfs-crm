@@ -8,22 +8,23 @@ import { ModalX } from '@/components/ModalX';
  *  "View" shows it here (the page you are on stays); "Outlook app" opens it in the Outlook program on this computer.
  *  The website is only offered when the Outlook program cannot open it.
  */
-export function MailOpen({ inboxId, emailId, webLink, className = 'small' }: { inboxId?: string; emailId?: string; webLink?: string | null; className?: string }) {
+export function MailOpen({ inboxId, emailId, webLink, className = 'small', onOpen }: { inboxId?: string; emailId?: string; webLink?: string | null; className?: string; onOpen?: () => void }) {
   const [m, setM] = useState<any>(null);
   const [open, setOpen] = useState(false);
   const [err, setErr] = useState('');
   const [web, setWeb] = useState(false);
   const q = inboxId ? `inbox_id=${inboxId}` : `email_id=${emailId}`;
   const get = async () => { if (m) return m; const r = await api(`/api/outlook/message?${q}`); setM(r); return r; };
-  const view = async () => { setErr(''); setOpen(true); try { await get(); } catch (e: any) { setErr(e.message); } };
+  const view = async () => { setErr(''); setOpen(true); onOpen?.(); try { await get(); } catch (e: any) { setErr(e.message); } };
   // 5 Dec: the email comes down as an .eml file; opening it starts the Outlook program (this page stays)
   const [hint, setHint] = useState(false);
-  const app = () => { setErr(''); setHint(true); setWeb(true); };
+  const app = () => { setErr(''); setHint(true); setWeb(true); onOpen?.(); };
   const link = m?.web_link ?? webLink;
   return <span className={className} style={{ display: 'inline-flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
     <button type="button" className="linkish" style={{ color: 'var(--navy-700)', margin: 0, padding: 0 }} onClick={view}>View email</button>
     <a href={`/api/outlook/message?${q}&eml=1`} download onClick={app} style={{ color: 'var(--navy-700)' }} title="Downloads the email; open the file and it opens in the Outlook program">Open in Outlook app</a>
-    {hint && <span className="muted">Open the downloaded file — it opens in Outlook.</span>}
+    {hint && <span className="muted">Open the downloaded file — it opens in Outlook. If it opens in another app (the Mail app or the new Outlook):
+      right-click the downloaded file → Open with → Choose another app → <b>Outlook (classic)</b> → tick “Always use this app”. Needed once per computer.</span>}
     {web && link && <a href={link} target="_blank" rel="noopener" className="muted" title="Only if the Outlook program did not open it">Outlook on the web</a>}
     {err && !open && <span className="flag">{err}</span>}
     {open && <div className="modal-bg">

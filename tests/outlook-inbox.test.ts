@@ -10,7 +10,7 @@ import { saveContact } from '../src/server/contacts';
 import { createJobFile } from '../src/server/jobfiles';
 import { listEmails } from '../src/server/emails';
 import * as ol from '../src/server/outlook';
-import { fileByHand, ignoreEmail, listToFile, syncInbox } from '../src/server/inbox';
+import { fileByHand, ignoreEmail, listToFile, markRead, syncInbox } from '../src/server/inbox';
 
 let admin: Actor, sales: Actor, other: Actor, fileId: string, enqRef: string, jobNo: string, file2: string, enq2: string;
 const urls: string[] = [];
@@ -112,6 +112,14 @@ test('"Not for a shipment" hides it for good', async () => {
     '@odata.deltaLink': 'https://graph.microsoft.com/v1.0/me/mailFolders/inbox/messages/delta?$deltatoken=D4' } };
   await syncInbox(sales);
   const id = (await listToFile(sales)).rows[0].id;
+  // 15 Dec: opened = read; the Outlook button counts only unread ones; can be marked unread again; only your own
+  const before: any = await ol.status(sales);
+  await markRead(sales, id, true);
+  assert.ok((await listToFile(sales)).rows[0].read_at);
+  assert.equal((await ol.status(sales) as any).unread, before.unread - 1);
+  await assert.rejects(markRead(other, id, true), (e: any) => e.code === 'NOT_FOUND');
+  await markRead(sales, id, false);
+  assert.equal((await ol.status(sales) as any).unread, before.unread);
   await ignoreEmail(sales, id);
   assert.equal((await listToFile(sales)).rows.length, 0);
   await assert.rejects(ignoreEmail(sales, id), /already handled/);

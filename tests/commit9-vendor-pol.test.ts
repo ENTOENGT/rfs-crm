@@ -178,3 +178,13 @@ test('"Open in my email": the quotation comes down as an Outlook draft with the 
   // the plain-text part is there too, for email programs that show text only
   assert.match(raw, /Content-Type: text\/plain; charset=utf-8/);
 });
+
+test('15 Dec: request + shipment details go as ONE table, a long Remarks carried onto the next line stays in its row', async () => {
+  const { toHtml } = await import('../src/server/emails');
+  const h = toHtml('Dear X team,\n\nPlease send us your best rate.\n\nRequest: Valencia → Jebel Ali\nRequest no.: VR-1146\n\nOur ref.: ENQ-1\nIncoterm: EXW\nRemarks: door to port\nCustomer confirmed the cargo is ready.\n\nThanks and Regards,');
+  assert.equal((h.match(/<table/g) || []).length, 1);
+  assert.equal((h.match(/<tr/g) || []).length, 5);
+  assert.match(h, /door to port Customer confirmed the cargo is ready\./);
+  assert.match(h, /<p style="margin:0 0 12px">Thanks and Regards,<\/p>/);
+  assert.doesNotMatch(toHtml('Please check the below before we proceed:\n- one'), /<table/, 'a sentence ending in ":" is not a table');
+});
