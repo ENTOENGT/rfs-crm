@@ -1,15 +1,9 @@
-RFS CRM - updates 36 to 40 (upload on top of update 35)
-Safe to upload even if 36-38 is already uploaded.
+RFS CRM - updates 41, 42 and 43 (upload on top of update 40)
+Use this instead of rfs-commit41.zip / rfs-commit41-42.zip. Safe even if one of those is already uploaded. No SQL.
 
-1. Supabase -> SQL Editor: paste RUN-IN-SUPABASE.sql and press Run (adds one column; safe to run twice).
-2. GitHub -> rfs-ops -> Upload files: drag in the db, src and tests folders, in ONE commit.
-3. Wait for the Netlify deploy (about 3-5 minutes).
-
-Quick checks:
-- 36: Emails tab "Show text" shows the whole email; Overseas Air VR-1119 read again (Etihad EUR 1,960.39 / Emirates EUR 2,268.39).
-- 37: saving an enquiry or confirming a booking sends nothing by itself (buttons "Send "Enquiry received"" / "Email customer");
-      "Email all N from my Outlook" shows each agent's email to check before Send.
-- 38: Reports - click a Salesman, Coordinator or agent name to see all their work.
-- 39: My Outlook - opening an email marks it read and lowers the number on the mail icon; "Mark as read / unread".
-      Classic Outlook: right-click a downloaded email file -> Open with -> Outlook (classic) -> Always (once per computer).
-- 40: send yourself a rate request - all the details arrive as one neat table, long Remarks in one row.
+1. GitHub -> rfs-ops -> Upload files: drag in the src and tests folders, in ONE commit.
+2. Wait for the Netlify deploy (about 3-5 minutes).
+3. On a new enquiry made from a customer's email, press "Send "Enquiry received"":
+   - the reply stays in the customer's email thread
+   - subject: "RE: <their subject> [ENQ-...]", and the email gives our enquiry reference
+4. Later emails to that customer (quotation, booking, updates) keep the same [ENQ-...] at the end of the subject.

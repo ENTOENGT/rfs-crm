@@ -192,6 +192,8 @@ export async function canSend(userId: string) {
  */
 export async function sendMail(userId: string, m: { to: string[]; cc?: string[]; subject: string; body: string; html?: string;
   attachments?: { name: string; contentType: string; contentBytes: string }[]; replyTo?: string | null;
+  /** 16 Dec: our reference added to the end of the reply's subject ("RE: their subject [ENQ-…]") — the reply stays in their thread */
+  tag?: string | null;
   /** 8 Dec (point 6): the earlier emails of this conversation, newest first — the reply continues the first one found in this mailbox.
    *  9 Dec: or the whole thread (earlier ids, the References chain, its original subject, its last email) — when none of its emails
    *  is in this mailbox, the reply is built by hand so it still continues the thread for the customer / agent. */
@@ -218,15 +220,16 @@ export async function sendMail(userId: string, m: { to: string[]; cc?: string[];
   const t = Array.isArray(m.thread) ? { earlier: m.thread, references: [...m.thread].reverse(), subject: null as string | null, last: null } : m.thread ?? null;
   const earlier = [...new Set((t?.earlier ?? (m.replyTo ? [m.replyTo] : [])).filter(Boolean))].slice(0, 10);
   const body = html ?? (await import('./emails')).toHtml(String(m.body ?? ''));
-  const thread = earlier.length ? await replyInThread(userId, earlier, { to: to.map(addr), cc: cc.map(addr), html: body, files }) : null;
+  const tagged = (s: string) => m.tag && !s.includes(m.tag) ? `${s} ${m.tag}`.slice(0, 300) : s;
+  const thread = earlier.length ? await replyInThread(userId, earlier, { to: to.map(addr), cc: cc.map(addr), html: body, files, tagged }) : null;
   const from = (await one('select ms_email from outlook_connections where user_id = $1', [userId]))?.ms_email as string | null;
   if (thread) return { to, cc, subject: thread.subject ?? subject, from, threaded: true, message_id: thread.message_id, conversation_id: thread.conversation_id, in_reply_to: thread.in_reply_to };
   // 9 Dec: the thread has emails, but none is in this person's mailbox (another colleague received / sent them) — the reply is
   // built by hand: "RE: <original subject>", In-Reply-To the latest email, References the whole chain, the last email quoted below
   if (earlier.length && t?.subject) {
-    const built = await replyByHand(userId, { from, to, cc, subject: `RE: ${t.subject}`, html: body, files, inReplyTo: earlier[0],
+    const built = await replyByHand(userId, { from, to, cc, subject: tagged(`RE: ${t.subject}`), html: body, files, inReplyTo: earlier[0],
       references: [...new Set([...(t.references ?? []), earlier[0]])].slice(-10), last: t.last ?? null }).catch(() => null);
-    if (built) return { to, cc, subject: `RE: ${t.subject}`, from, threaded: true, message_id: built.message_id, conversation_id: built.conversation_id, in_reply_to: earlier[0] };
+    if (built) return { to, cc, subject: tagged(`RE: ${t.subject}`), from, threaded: true, message_id: built.message_id, conversation_id: built.conversation_id, in_reply_to: earlier[0] };
   }
   // 8 Dec: made as a draft, then sent — so the CRM knows this email's own id and the next email can continue its conversation
   const draft = await graph(userId, '/me/messages', { method: 'POST', body: JSON.stringify({
@@ -283,7 +286,7 @@ export function mimeOf(m: { from: string | null; to: string[]; cc: string[]; sub
  * make the reply draft (Outlook adds "RE:" and the earlier mails below), put our text on top, add the files, send.
  * null when the earlier email is not in this person's mailbox (then a new email is sent).
  */
-async function replyInThread(userId: string, earlier: string[], m: { to: any[]; cc: any[]; html: string; files: any[] }) {
+async function replyInThread(userId: string, earlier: string[], m: { to: any[]; cc: any[]; html: string; files: any[]; tagged?: (s: string) => string }) {
   let id: string | undefined, internetId = '';
   for (const e of earlier) {                       // newest first: the latest email of the conversation that is in this mailbox
     const found = await graph(userId, `/me/messages?$filter=${encodeURIComponent(`internetMessageId eq '${e.replace(/'/g, "''")}'`)}&$select=id&$top=1`).catch(() => null);
@@ -294,11 +297,12 @@ async function replyInThread(userId: string, earlier: string[], m: { to: any[]; 
   const draft = await graph(userId, `/me/messages/${encodeURIComponent(id)}/createReply`, { method: 'POST', body: '{}' });
   if (!draft?.id) return null;
   const did = encodeURIComponent(draft.id);
-  await graph(userId, `/me/messages/${did}`, { method: 'PATCH', body: JSON.stringify({ toRecipients: m.to, ccRecipients: m.cc,
+  const subject = m.tagged && draft.subject && m.tagged(String(draft.subject)) !== draft.subject ? m.tagged(String(draft.subject)) : undefined;
+  await graph(userId, `/me/messages/${did}`, { method: 'PATCH', body: JSON.stringify({ toRecipients: m.to, ccRecipients: m.cc, ...(subject ? { subject } : {}),
     body: { contentType: 'HTML', content: `${m.html.slice(0, 300_000)}<br>${String(draft.body?.content ?? '')}` } }) });
   for (const f of m.files) await graph(userId, `/me/messages/${did}/attachments`, { method: 'POST', body: JSON.stringify(f) });
   await graph(userId, `/me/messages/${did}/send`, { method: 'POST', body: '{}' });
-  return { subject: draft.subject as string | undefined, message_id: (draft.internetMessageId as string | undefined) ?? null,
+  return { subject: (subject ?? draft.subject) as string | undefined, message_id: (draft.internetMessageId as string | undefined) ?? null,
     conversation_id: (draft.conversationId as string | undefined) ?? null, in_reply_to: internetId };
 }
 

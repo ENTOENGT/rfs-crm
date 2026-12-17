@@ -119,6 +119,8 @@ test('saving it sends nothing; "Send Enquiry received" goes to the customer with
   await (await import('../src/server/newenquiry')).sendAck(cora, fileId);
   const ack = sends.find((m) => /Enquiry Received/.test(m.subject));
   assert.ok(ack, 'acknowledgement sent');
+  const ref = (await one('select enquiry_ref from job_files where id = $1', [fileId])).enquiry_ref;
+  assert.match(JSON.stringify(ack.body ?? ack), new RegExp(`Our enquiry reference: ${ref}`), '16 Dec: our enquiry number is in the acknowledgement');
   assert.deepEqual(ack.toRecipients.map((x: any) => x.emailAddress.address), ['ahmed@gulfperfumes.ae']);
   assert.deepEqual((ack.ccRecipients ?? []).map((x: any) => x.emailAddress.address), [sam.email.toLowerCase()], 'the Salesman in CC; Cora sent it, so not her');
 });

@@ -882,7 +882,7 @@ export async function emailEml(actor: Actor, b: any) {
   // 9 Dec: opened in the email program, it still answers the thread (its subject, In-Reply-To and References)
   const t = b.new_thread ? null : await threadForSend(b.kind, b.id, list(b.to)).catch(() => null);
   const head = [`To: ${list(b.to).join(', ')}`, ...(list(b.cc).length ? [`Cc: ${list(b.cc).join(', ')}`] : []),
-    `Subject: ${enc((t ? `RE: ${t.subject}` : String(b.subject ?? draft.subject)).replace(/[\r\n]+/g, ' '))}`,
+    `Subject: ${enc((t ? withTag(`RE: ${t.subject}`, ourTag(draft.subject)) : String(b.subject ?? draft.subject)).replace(/[\r\n]+/g, ' '))}`,
     ...(t ? [`In-Reply-To: ${t.earlier[0]}`, `References: ${[...new Set([...t.references, t.earlier[0]])].slice(-10).join(' ')}`] : []),
     'X-Unsent: 1', 'MIME-Version: 1.0', `Content-Type: multipart/mixed; boundary="${mix}"`];
   const parts = [`--${mix}`, `Content-Type: multipart/alternative; boundary="${alt}"`, '',
@@ -894,6 +894,10 @@ export async function emailEml(actor: Actor, b: any) {
   return new Response([...head, '', ...parts].join('\r\n'), { headers: { 'content-type': 'message/rfc822', 'content-disposition': `attachment; filename="${name}"`, 'cache-control': 'no-store' } });
 }
 
+/** 16 Dec: our enquiry tag ("[ENQ-…]", the first one in our subject) — kept at the end of a reply's subject in a thread the other side started, to the end of the shipment. */
+export const ourTag = (subject: string) => String(subject ?? '').match(/\[(?:ENQ|SR|JOB)?[A-Z0-9-]{3,40}\]/)?.[0] ?? null;
+const withTag = (s: string, tag: string | null) => tag && !s.includes(tag) ? `${s} ${tag}` : s;
+
 export async function emailSend(actor: Actor, b: any) {
   const draft = await emailDraft(actor, { kind: b.kind, id: b.id, update: b.update, options: optParam(b) }); // also re-checks permission
   const { sendMail } = await import('./outlook');
@@ -903,7 +907,7 @@ export async function emailSend(actor: Actor, b: any) {
   try {
     sent = await sendMail(actor.id, { to: Array.isArray(b.to) ? b.to : [], cc: Array.isArray(b.cc) ? b.cc : [],
       subject: String(b.subject ?? draft.subject), body: text, html: draft.blocks ? toHtml(text, draft.blocks) : undefined, attachments,
-      thread: b.new_thread ? null : await threadForSend(b.kind, b.id, Array.isArray(b.to) ? b.to.map(String) : []) });
+      thread: b.new_thread ? null : await threadForSend(b.kind, b.id, Array.isArray(b.to) ? b.to.map(String) : []), tag: ourTag(draft.subject) });
   } catch (e: any) {
     // 26 Nov: a failed send is kept too, so the rates table shows "Failed" (not "Sent", not "Not sent")
     const to = (Array.isArray(b.to) ? b.to : []).map(String), cc = (Array.isArray(b.cc) ? b.cc : []).map(String);

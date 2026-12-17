@@ -113,10 +113,26 @@ test('27 Nov: a customer email replies in the customer\'s own thread (one trail 
   assert.equal(sent.length, before, 'not a new email');
   assert.match(patched[0].body.content, /In the same thread[\s\S]*Omar: earlier mail/, 'our text on top, the earlier mails below');
   assert.deepEqual(patched[0].toRecipients.map((r: any) => r.emailAddress.address), ['omar@desert.ae']);
+  // 16 Dec: the customer started this thread, so our tag goes at the end of its subject — on every reply, to the end
+  const tag = (await import('../src/server/emails')).ourTag(d.subject);
+  assert.ok(tag, d.subject);
+  assert.equal(patched[0].subject, `RE: Enquiry ${tag}`);
   // the vendor's own conversation: only emails with this vendor are tried — never the customer's (here none is in the mailbox → a new email)
   calls.length = 0;
   const v: any = await emailDraft(sales, { kind: 'vendor_request', id: reqId });
   await emailSend(sales, { kind: 'vendor_request', id: reqId, to: ['raj@msc.example'], subject: v.subject, body: v.body });
   assert.ok(calls.every((x) => x === 'find'), 'looked for earlier emails with this agent only');
   assert.equal(sent.length, before + 1);
+});
+
+test('16 Dec: a reply can carry our ENQ no. at the end of the customer\'s subject — same thread, no new email', async () => {
+  patched.length = 0; calls.length = 0; const before = sent.length;
+  const r: any = await ol.sendMail(sales.id, { to: ['omar@desert.ae'], subject: 'Enquiry Received – ENQ-IMP-26-00020', body: 'Dear Omar,', replyTo: '<cust-1@desert.ae>', tag: '[ENQ-IMP-26-00020]' });
+  assert.deepEqual(calls.filter((x) => x !== 'find'), ['createReply', 'patch', 'send']);
+  assert.equal(patched[0].subject, 'RE: Enquiry [ENQ-IMP-26-00020]');
+  assert.equal(r.subject, 'RE: Enquiry [ENQ-IMP-26-00020]');
+  assert.equal(sent.length, before, 'a reply in their thread, not a new email');
+  patched.length = 0;
+  await ol.sendMail(sales.id, { to: ['omar@desert.ae'], subject: 'x', body: 'y', replyTo: '<cust-1@desert.ae>' });
+  assert.equal(patched[0].subject, undefined, 'without a tag the subject is left as Outlook made it');
 });

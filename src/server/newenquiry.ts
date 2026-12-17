@@ -465,13 +465,13 @@ export async function sendAck(actor: Actor, fileId: string) {
   if (!src) return { sent: false, error: 'No customer email on this enquiry' };
   const name = String(src.from_name ?? '').trim() || f.customer_name || 'Sir / Madam';
   const subject = `Enquiry Received – ${f.enquiry_ref}`;
-  const text = `Dear ${name},\n\nThank you for your enquiry.\n\nWe have received your request and are currently coordinating with our agents and carriers to obtain the best possible rates.\n\nWe will share our quotation with you at the earliest.\n\nThank you for considering us.\n\nBest Regards,\n${actor.full_name}`;
+  const text = `Dear ${name},\n\nThank you for your enquiry.\n\nWe have received your request and are currently coordinating with our agents and carriers to obtain the best possible rates.\n\nOur enquiry reference: ${f.enquiry_ref} — please quote it in your emails about this shipment.\n\nWe will share our quotation with you at the earliest.\n\nThank you for considering us.\n\nBest Regards,\n${actor.full_name}`;
   try {
     const { sendMail } = await import('./outlook');
     // 7 Dec (point 4): the enquiry's owners (Salesman, Coordinator) in CC — not the sender, not the customer, each once
     const { ownersCc } = await import('./emails');
     const cc = (await ownersCc(fileId, actor.id)).map((r) => r.email).filter((e) => e !== String(src.from_addr).toLowerCase());
-    const sent = await sendMail(actor.id, { to: [src.from_addr], cc, subject, body: text, replyTo: src.message_id });   // 27 Nov: in the customer's own thread
+    const sent = await sendMail(actor.id, { to: [src.from_addr], cc, subject, body: text, replyTo: src.message_id, tag: `[${f.enquiry_ref}]` });   // 16 Dec: their subject + our ENQ no.   // 27 Nov: in the customer's own thread
     await tx(async (c) => {
       const won = await c.query('update job_files set ack_sent_at = now(), ack_error = null where id = $1 and ack_sent_at is null', [fileId]);
       if (!won.rowCount) return;                                          // sent at the same moment by a second click: kept once
@@ -480,7 +480,7 @@ export async function sendAck(actor: Actor, fileId: string) {
           cc_addrs, message_id, conversation_id, in_reply_to)
         values ($1, 'out', 'sent', 'enquiry_ack', $2, $3, $4, $5, now(), $6, 'button', $7, $3, $8, $9, $10, $11) on conflict (job_file_id, message_id) where message_id is not null do nothing`,
         [fileId, sent.from, actor.full_name, sent.to.join(', '), subject, text.slice(0, 2000), actor.id, sent.cc.join(', ') || null, sent.message_id ?? null, sent.conversation_id ?? null, sent.in_reply_to ?? null]);
-      await event(c, actor, fileId, { kind: 'note', title: 'Acknowledgement sent to the customer (automatic)', new_value: `To ${sent.to.join(', ')} — "${subject}"` });
+      await event(c, actor, fileId, { kind: 'note', title: 'Acknowledgement sent to the customer', new_value: `To ${sent.to.join(', ')} — "${subject}"` });
     });
     return { sent: true, to: src.from_addr };
   } catch (e: any) {
