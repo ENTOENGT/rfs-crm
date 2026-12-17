@@ -1,9 +1,8 @@
-RFS CRM - updates 41, 42 and 43 (upload on top of update 40)
-Use this instead of rfs-commit41.zip / rfs-commit41-42.zip. Safe even if one of those is already uploaded. No SQL.
+RFS CRM - updates 41 to 44 (goes on top of update 40)
 
-1. GitHub -> rfs-ops -> Upload files: drag in the src and tests folders, in ONE commit.
-2. Wait for the Netlify deploy (about 3-5 minutes).
-3. On a new enquiry made from a customer's email, press "Send "Enquiry received"":
-   - the reply stays in the customer's email thread
-   - subject: "RE: <their subject> [ENQ-...]", and the email gives our enquiry reference
-4. Later emails to that customer (quotation, booking, updates) keep the same [ENQ-...] at the end of the subject.
+1. Upload everything in this zip to GitHub (ENTOENGT/rfs-ops), keeping the folders, in ONE commit.
+   (If you already uploaded 41-43, uploading again is fine - those files are the same.)
+2. No SQL to run in Supabase.
+3. Netlify builds by itself. This update adds one new package (@azure/storage-blob), so the first build may take a minute longer.
+
+Nothing changes for staff today: documents keep using Supabase until AZURE_STORAGE_CONNECTION_STRING is set on Azure.

@@ -6,19 +6,24 @@
  * through our server), and downloads use signed links that expire after 2 minutes —
  * issued only after the server has checked the user may see that document.
  *
+ * Azure (17 Dec 2026): set AZURE_STORAGE_CONNECTION_STRING. The storage account is closed to the
+ * internet, so the browser cannot reach it: uploads and downloads go THROUGH the CRM (/api/dev-storage,
+ * the same signed 10-minute links the local driver uses) and the server talks to Azure privately.
+ *
  * Development/tests: set STORAGE_DRIVER=local to keep files on disk in ./.uploads.
  */
 import { createHmac, timingSafeEqual } from 'crypto';
 import { mkdir, readFile, stat as fsStat, unlink, writeFile } from 'fs/promises';
 import path from 'path';
 import { StorageClient } from '@supabase/storage-js';
+import { BlobServiceClient, type ContainerClient } from '@azure/storage-blob';
 import { ApiError } from './db';
 
 export const BUCKET = process.env.SUPABASE_STORAGE_BUCKET || 'tms-documents';
 
 export interface UploadTarget { url: string; method: 'PUT'; headers: Record<string, string> }
 export interface FileStore {
-  driver: 'supabase' | 'local';
+  driver: 'supabase' | 'local' | 'azure';
   createUpload(key: string, contentType: string): Promise<UploadTarget>;
   stat(key: string): Promise<{ size: number; contentType: string | null } | null>;
   /** inline=true opens the file in the browser (viewer); otherwise it is saved as a download. */
@@ -114,11 +119,12 @@ export function verifyLocalSig(k: string, action: 'put' | 'get', exp: number, si
   return a.length === b.length && timingSafeEqual(a, b);
 }
 export const localPath = (k: string) => path.join(LOCAL_DIR, k);
+/** A signed 10-minute link to our own /api/dev-storage, which passes the file to or from the store. */
+const link = (k: string, action: 'put' | 'get', extra = '') => {
+  const exp = Date.now() + 10 * 60 * 1000;
+  return `/api/dev-storage?key=${encodeURIComponent(k)}&action=${action}&exp=${exp}&sig=${localSig(k, action, exp)}${extra}`;
+};
 function localStore(): FileStore {
-  const link = (k: string, action: 'put' | 'get', extra = '') => {
-    const exp = Date.now() + 10 * 60 * 1000;
-    return `/api/dev-storage?key=${encodeURIComponent(k)}&action=${action}&exp=${exp}&sig=${localSig(k, action, exp)}${extra}`;
-  };
   return {
     driver: 'local',
     async createUpload(k, contentType) { return { url: link(k, 'put'), method: 'PUT', headers: { 'content-type': contentType } }; },
@@ -141,7 +147,42 @@ export async function localWrite(k: string, body: Buffer, contentType: string) {
   await writeFile(localPath(k) + '.type', contentType);
 }
 
+// ------------------------------------------------------------ azure blob
+let azureReady: Promise<ContainerClient> | null = null;
+function azureStore(conn: string): FileStore {
+  // The folder (container) is made the first time it is needed, once per server start.
+  const box = () => azureReady ??= (async () => {
+    const c = BlobServiceClient.fromConnectionString(conn.trim()).getContainerClient(BUCKET);
+    await c.createIfNotExists();                  // private: no public access option is passed
+    return c;
+  })().catch((e) => { azureReady = null; throw e; });
+  const blob = async (k: string) => (await box()).getBlockBlobClient(k);
+  const fail = (what: string, e: any): never => {
+    throw new ApiError(502, 'STORAGE_ERROR', `File storage error while ${what}: ${e?.message ?? e}`);
+  };
+  return {
+    driver: 'azure',
+    async createUpload(k, contentType) { return { url: link(k, 'put'), method: 'PUT', headers: { 'content-type': contentType } }; },
+    async stat(k) {
+      try {
+        const p = await (await blob(k)).getProperties();
+        return { size: Number(p.contentLength ?? 0), contentType: p.contentType ?? null };
+      } catch (e: any) { if (e?.statusCode === 404) return null; return fail('reading file details', e); }
+    },
+    async downloadUrl(k, fileName, inline = false) { return link(k, 'get', `&name=${encodeURIComponent(fileName)}${inline ? '&inline=1' : ''}`); },
+    async remove(k) { try { await (await blob(k)).deleteIfExists(); } catch (e) { fail('deleting', e); } },
+    async read(k) { try { return await (await blob(k)).downloadToBuffer(); } catch (e) { return fail('reading the file', e); } },
+    async write(k, body, contentType) {
+      try {
+        // never overwrite an existing file (same as Supabase's upsert: false)
+        await (await blob(k)).uploadData(body, { blobHTTPHeaders: { blobContentType: contentType }, conditions: { ifNoneMatch: '*' } });
+      } catch (e) { fail('saving the file', e); }
+    },
+  };
+}
+
 export function fileStore(): FileStore {
+  if (process.env.AZURE_STORAGE_CONNECTION_STRING) return azureStore(process.env.AZURE_STORAGE_CONNECTION_STRING);
   const url = process.env.SUPABASE_URL, key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (url && key) return supabaseStore(url, key);
   if (process.env.STORAGE_DRIVER === 'local') return localStore();

@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@azure/storage-blob": "12.34.0",
     "@kenjiuno/msgreader": "1.28.0",
     "@supabase/storage-js": "^2.117.2",
     "bcryptjs": "^2.4.3",

@@ -331,7 +331,8 @@ export async function storageCheck(actor: Actor) {
   let target: any;
   const ok = await run('Create upload link', async () => { target = await store!.createUpload(key, 'application/pdf'); })
     && await run('Upload a test file', async () => {
-      if (store!.driver === 'local') { const { localWrite } = await import('./storage'); await localWrite(key, content, 'application/pdf'); return; }
+      // local and Azure links are relative (through the CRM), so the server saves the test file itself
+      if (store!.driver !== 'supabase') { await store!.write(key, content, 'application/pdf'); return; }
       const r = await fetch(target.url, { method: 'PUT', headers: target.headers, body: content });
       if (!r.ok) throw new Error(`HTTP ${r.status}: ${(await r.text()).slice(0, 200)}`);
     })
