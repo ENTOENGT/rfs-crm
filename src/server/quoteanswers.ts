@@ -8,7 +8,7 @@ import { Actor } from './auth';
 import { ApiError, audit, bad, Db, forbidden, getSetting, notFound, one, q, tx } from './db';
 import { routeLabel } from '../lib/routingRules';
 
-export const appUrl = () => (process.env.APP_URL || 'https://rfsops.netlify.app').replace(/\/$/, '');
+export const appUrl = () => (process.env.APP_URL || 'https://crm.reliancefreightsystems.com').replace(/\/$/, '');
 const ANSWERS: Record<string, string> = { accepted: 'Accepted', rejected: 'Rejected', negotiate: 'Asks to negotiate' };
 
 /** One link per option of this version (made once, reused when the email is prepared again). */

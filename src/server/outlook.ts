@@ -1,7 +1,7 @@
 /**
  * G3 step 1 (migration 029) — connecting a pilot user's own Outlook mailbox through Microsoft sign-in.
  *
- *  - Settings (Netlify environment, never in the code): MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET, APP_URL.
+ *  - Settings (Azure app settings, never in the code): MS_TENANT_ID, MS_CLIENT_ID, MS_CLIENT_SECRET, APP_URL.
  *  - Delegated permissions only: RFS CRM reaches only the mailbox of the person who signed in.
  *  - Sign-in uses a one-time "state" and PKCE, kept in a short httpOnly cookie, so a stolen link cannot connect a mailbox.
  *  - The Microsoft tokens are encrypted (AES-256-GCM) before they are saved, and never sent to the browser.
@@ -21,7 +21,7 @@ export const setNetwork = (f: typeof fetch) => { net = f; };
 
 export function config() {
   const tenant = process.env.MS_TENANT_ID, client = process.env.MS_CLIENT_ID, secret = process.env.MS_CLIENT_SECRET;
-  const app = (process.env.APP_URL || 'https://rfsops.netlify.app').replace(/\/$/, '');
+  const app = (process.env.APP_URL || 'https://crm.reliancefreightsystems.com').replace(/\/$/, '');
   return { ready: !!(tenant && client && secret), tenant, client, secret, redirect: `${app}/api/outlook/callback`, app };
 }
 function mustConfig() {

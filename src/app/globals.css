@@ -1192,3 +1192,5 @@ html[data-theme="dark"] .hs-cepa-mine { background: #1c3326; color: #9ae6b4; }
 tr.ol-unread td { font-weight: 600; }
 tr.ol-unread td:first-child { box-shadow: inset 3px 0 0 var(--primary, #2563eb); }
 tr.ol-read td, tr.ol-read td b { font-weight: 400; }
+/* 18 Dec: the email as the customer will see it (white like an email, scrolls inside the box) */
+.email-preview { background: #fff; color: #1a202c; border: 1px solid var(--line, #e2e8f0); border-radius: 8px; padding: 14px 16px; max-height: 420px; overflow: auto; }

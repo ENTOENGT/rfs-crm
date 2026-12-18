@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { api } from '@/components/api';
 import { uploadToShipment } from './upload';
 import { ModalX } from '@/components/ModalX';
+import { toHtml } from '@/lib/emailHtml';
 
 const size = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
@@ -28,6 +29,7 @@ export function EmailButton({ kind, id, label = 'Email', className = 'btn', upda
   // 7 Dec (point 8): files added by hand here — saved on the enquiry, sent with this email (untick to leave one out)
   const [added, setAdded] = useState<{ id: string; name: string; size: number }[]>([]);
   const [adding, setAdding] = useState('');
+  const [edit, setEdit] = useState(false);                        // 18 Dec: emails with a table / buttons open on the preview
   const addFiles = async (list: FileList | null) => {
     if (!list?.length || !d?.upload_file_id) return;
     setErr('');
@@ -43,7 +45,7 @@ export function EmailButton({ kind, id, label = 'Email', className = 'btn', upda
   };
   const extraIds = () => added.map((x) => x.id).filter((x) => !off.includes(x));
   const load = async (u?: string, opts?: string[]) => {
-    setErr(''); setCopied(false); setSentTo(null);
+    setErr(''); setCopied(false); setSentTo(null); setEdit(false);
     if (!outlook) api('/api/outlook').then(setOutlook).catch(() => setOutlook({}));
     const o = opts ?? d?.picked;                                      // 4 Dec (point 10): the quotation options ticked to go out
     try { const r = await api(`/api/email-draft?${new URLSearchParams({ kind, id, ...(u ?? update ? { update: (u ?? update)! } : {}), ...(o?.length ? { options: o.join(',') } : {}) })}`); setD(r); }
@@ -143,8 +145,13 @@ export function EmailButton({ kind, id, label = 'Email', className = 'btn', upda
                 <button type="button" className="linkish" onClick={() => setNewThread(true)}>Start a new conversation instead</button></div></div></div>
           : <label className="f"><span>Subject</span><input value={d.subject} onChange={(e) => setD({ ...d, subject: e.target.value })} />
               {d.thread && <span className="muted small">A new conversation. <button type="button" className="linkish" onClick={() => { setNewThread(false); setD({ ...d, subject: d.thread.subject }); }}>Continue the existing one</button></span>}</label>}
-        <label className="f"><span>Message (you can change it here or in your email program)</span>
-          <textarea rows={14} value={d.body} onChange={(e) => setD({ ...d, body: e.target.value })} style={{ fontFamily: 'inherit' }} /></label>
+        {/* 18 Dec: the quotation's table and Accept / Reject / Negotiate buttons only exist in the email as sent, so show that */}
+        {d.blocks && !edit
+          ? <div className="f"><span>Message — as the customer will see it{' '}<button type="button" className="linkish" onClick={() => setEdit(true)}>Edit the text</button></span>
+              <div className="email-preview" dangerouslySetInnerHTML={{ __html: toHtml(d.body, d.blocks) }} /></div>
+          : <label className="f"><span>Message (you can change it here or in your email program)
+              {d.blocks && <>{' '}<button type="button" className="linkish" onClick={() => setEdit(false)}>See it as the customer will</button></>}</span>
+              <textarea rows={14} value={d.body} onChange={(e) => setD({ ...d, body: e.target.value })} style={{ fontFamily: 'inherit' }} /></label>}
         {d.attach && <div className="attach-row">
           {ticks ? <label className="small" style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <input type="checkbox" style={{ width: 'auto' }} checked={attachPdf} onChange={(e) => setAttachPdf(e.target.checked)} />

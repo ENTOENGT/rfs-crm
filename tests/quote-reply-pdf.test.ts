@@ -69,6 +69,9 @@ test('the email: charges as a table (no repeated Charges / Total lines), PDF att
   assert.match(html, /<table/); assert.match(html, /Total \(excluding VAT\)<\/td><td[^>]*>USD 9,120.00/);
   assert.ok(!/Charges:/.test(html) && !/>Total: /.test(html), 'the text heading / total line are not repeated');
   assert.match(html, /DO &amp; import customs &lt;Jebel Ali&gt;/, 'escaped');
+  // 18 Dec: the draft box shows this same HTML (src/lib/emailHtml) — the Accept / Reject / Negotiate buttons are in it
+  for (const t of ['Accept', 'Reject', 'Negotiate']) assert.match(html, new RegExp(`<a href="[^"]+/answer/[^"]+\\?a=\\w+"[^>]*>${t}</a>`));
+  assert.equal(html, (await import('../src/lib/emailHtml')).toHtml(d.body, d.blocks), 'the preview is exactly what is sent');
   await emailSend(cora, { kind: 'quotation', id, update: d.update, to: ['buy@habibi.ae'], subject: d.subject, body: d.body });
   assert.equal(graphBody.message.body.contentType, 'HTML');
   assert.equal(graphBody.message.attachments.length, 1);

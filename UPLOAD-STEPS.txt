@@ -1,8 +1,10 @@
-RFS CRM - update 48 (goes on top of 47)
+RFS CRM - update 49 (goes on top of 48)
 
 1. Upload everything in this zip to GitHub (ENTOENGT/rfs-crm), keeping the folders, in ONE commit.
 2. No SQL to run.
 3. Azure updates by itself (Actions tab: "Deploy to Azure" turns green in about 3 minutes).
-   (Netlify will also try to build; it is paused with the "golive-hold" setting, so a failed or skipped Netlify build is fine.)
 
-Fixes: after connecting Outlook, or opening a file / document, people were sent to "localhost:8080" on Azure.
+What it changes:
+- The quotation email draft now shows the email as the customer will see it: the charges table and the
+  Accept / Reject / Negotiate buttons. "Edit the text" to change the wording, "See it as the customer will" to go back.
+- The built-in fallback address is now https://crm.reliancefreightsystems.com (APP_URL is already set).
