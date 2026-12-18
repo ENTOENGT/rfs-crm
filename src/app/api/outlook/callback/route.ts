@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { redirect } from '@/server/http';
 import { requireActor } from '@/server/auth';
 import { finishConnect, STATE_COOKIE } from '@/server/outlook';
 export const dynamic = 'force-dynamic';
@@ -12,10 +13,10 @@ export async function GET(req: NextRequest) {
       req.cookies.get(STATE_COOKIE)?.value);
     to = `/outlook?connected=${encodeURIComponent(r.email)}`;
   } catch (e: any) {
-    if (e?.status === 401) return NextResponse.redirect(new URL('/login', req.url));
+    if (e?.status === 401) return redirect('/login');
     to = `/outlook?error=${encodeURIComponent(e?.message ?? 'The connection failed')}`;
   }
-  const res = NextResponse.redirect(new URL(to, req.url));
+  const res = redirect(to);
   res.cookies.set(STATE_COOKIE, '', { path: '/api/outlook', maxAge: 0 });
   return res;
 }

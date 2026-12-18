@@ -22,3 +22,7 @@ export function route(fn: Handler) {
 }
 export const body = async (req: Request) => { try { return await req.json(); } catch { return {}; } };
 export const params = (req: Request) => Object.fromEntries(new URL(req.url).searchParams);
+/** A redirect the browser resolves against the address it is on. Behind Azure's front door req.url says
+ *  localhost:8080 (the server inside), so a redirect built from it sent people to localhost (18 Dec 2026). */
+export const redirect = (to: string, status = 307, headers: Record<string, string> = {}) =>
+  new NextResponse(null, { status, headers: { ...headers, location: to } });
