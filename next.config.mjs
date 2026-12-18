@@ -2,7 +2,8 @@
 export default {
   reactStrictMode: true,
   poweredByHeader: false,
-  experimental: { serverComponentsExternalPackages: ['pg', 'bcryptjs', 'exceljs'] },
+  // instrumentationHook: src/instrumentation.ts runs the timed jobs on Azure (RUN_TIMERS=1 only)
+  experimental: { serverComponentsExternalPackages: ['pg', 'bcryptjs', 'exceljs'], instrumentationHook: true },
   // pdf.js (used to show and print PDFs in the browser) has an optional Node-only 'canvas' add-on we never use.
   webpack: (config) => { config.resolve.alias = { ...config.resolve.alias, canvas: false }; return config; },
   async headers() {

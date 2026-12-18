@@ -10,7 +10,8 @@ const BUCKET = process.env.SUPABASE_STORAGE_BUCKET || 'tms-documents';
 const key = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim().replace(/^['"]+|['"]+$/g, '');
 const conn = process.env.AZURE_STORAGE_CONNECTION_STRING;
 const ref = (process.env.SUPA || '').match(/postgres\.([a-z0-9]+)[:@]/i)?.[1];
-const url = (process.env.SUPABASE_URL || (ref ? `https://${ref}.supabase.co` : '')).trim().replace(/\/+$/, '');
+const raw = (process.env.SUPABASE_URL || (ref ? `https://${ref}.supabase.co` : '')).trim().replace(/^['"]+|['"]+$/g, '');
+const url = raw && new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`).origin;   // drops /rest/v1 and the like
 const missing = [!key && 'SUPABASE_SERVICE_ROLE_KEY', !conn && 'AZURE_STORAGE_CONNECTION_STRING', !url && 'SUPA or SUPABASE_URL'].filter(Boolean);
 if (missing.length) { console.error('Missing: ' + missing.join(', ')); process.exit(1); }
 

@@ -1,8 +1,10 @@
-RFS CRM - updates 41 to 44 (goes on top of update 40)
+RFS CRM - update 47 (goes on top of 46)
 
-1. Upload everything in this zip to GitHub (ENTOENGT/rfs-ops), keeping the folders, in ONE commit.
-   (If you already uploaded 41-43, uploading again is fine - those files are the same.)
-2. No SQL to run in Supabase.
-3. Netlify builds by itself. This update adds one new package (@azure/storage-blob), so the first build may take a minute longer.
+1. Upload everything in this zip to GitHub (ENTOENGT/rfs-crm), keeping the folders, in ONE commit.
+2. No SQL to run.
+3. Netlify and Azure both update by themselves (Actions tab: "Deploy to Azure" turns green in about 3 minutes).
 
-Nothing changes for staff today: documents keep using Supabase until AZURE_STORAGE_CONNECTION_STRING is set on Azure.
+What it adds:
+- Timed jobs for Azure (Outlook check every 2 minutes, shipment reminders every hour). They stay OFF until
+  the Azure setting RUN_TIMERS = 1 is added on go-live evening. Netlify is not affected.
+- The file copy tool now also accepts the Supabase address with /rest/v1 at the end.
